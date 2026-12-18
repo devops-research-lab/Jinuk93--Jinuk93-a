@@ -1,74 +1,35 @@
 name: Update Until Blog Grass
-
-# GITHUB_TOKEN 에 쓰기 권한을 부여합니다
 permissions:
   contents: write
-
-on:
-  # 수동 실행 및 매일 UTC 00시에 실행
-  workflow_dispatch:
-  schedule:
-    - cron: '0 0 * * *'
-
 jobs:
   update-grass:
     runs-on: ubuntu-latest
-
     steps:
-      # 코드 확인
-      - name: Checkout repository
-        uses: actions/checkout@v3
-        with:
-          persist-credentials: true
+    - name: Checkout repository
+      uses: actions/checkout@v3
+      with:
+        persist-credentials: true
+    - name: Setup Node.js
+      uses: actions/setup-node@v3
+      with:
+        node-version: '18'
+    - name: Install Puppeteer
+      run: npm install puppeteer --no-save
+    - name: Scrape Until Blog Grass
+      run: "node << 'EOF'\nconst fs = require('fs');\nconst puppeteer = require('puppeteer');\n\n(async () => {\n  const browser = await puppeteer.launch({\n    args: ['--no-sandbox','--disable-setuid-sandbox'],\n    headless: true\n  });\n  const page = await browser.newPage();\n  await page.goto('https://until.blog/@rlawlsdnr03', { waitUntil: 'networkidle2' });\n  await page.waitForSelector('svg.react-activity-calendar__calendar', { timeout: 60000 });\n\n  // 불필요한 속성/스크립트 제거 후 outerHTML 추출\n  const svg = await page.$eval(\n    'svg.react-activity-calendar__calendar',\n    el => {\n      el.removeAttribute('class');\n      el.querySelectorAll('script').forEach(s => s.remove());\n      return el.outerHTML;\n    }\n  );\n\n  fs.writeFileSync('until-grass.svg', svg);\n  await browser.close();\n})();\nEOF\n"
+    - name: Commit & Push until-grass.svg
+      run: 'git config user.name "github-actions[bot]"
 
-      # Node.js 세팅
-      - name: Setup Node.js
-        uses: actions/setup-node@v3
-        with:
-          node-version: '18'
+        git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-      # Puppeteer 설치 (저장 없이)
-      - name: Install Puppeteer
-        run: npm install puppeteer --no-save
+        git add until-grass.svg
 
-      # 블로그에서 잔디 SVG 스크래핑
-      - name: Scrape Until Blog Grass
-        run: |
-          node << 'EOF'
-          const fs = require('fs');
-          const puppeteer = require('puppeteer');
+        git commit -m "Update Until grass [skip ci]" || echo "No changes to commit"
 
-          (async () => {
-            const browser = await puppeteer.launch({
-              args: ['--no-sandbox','--disable-setuid-sandbox'],
-              headless: true
-            });
-            const page = await browser.newPage();
-            await page.goto('https://until.blog/@rlawlsdnr03', { waitUntil: 'networkidle2' });
-            await page.waitForSelector('svg.react-activity-calendar__calendar', { timeout: 60000 });
+        git push
 
-            // 불필요한 속성/스크립트 제거 후 outerHTML 추출
-            const svg = await page.$eval(
-              'svg.react-activity-calendar__calendar',
-              el => {
-                el.removeAttribute('class');
-                el.querySelectorAll('script').forEach(s => s.remove());
-                return el.outerHTML;
-              }
-            );
-
-            fs.writeFileSync('until-grass.svg', svg);
-            await browser.close();
-          })();
-          EOF
-
-      # 변경된 SVG 커밋 & 푸시
-      - name: Commit & Push until-grass.svg
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add until-grass.svg
-          git commit -m "Update Until grass [skip ci]" || echo "No changes to commit"
-          git push
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        '
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+'on':
+  workflow_dispatch: null
